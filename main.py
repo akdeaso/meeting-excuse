@@ -30,6 +30,21 @@ def validate(entry: str) -> None:
         raise ValueError("entry must not contain control characters")
     if "  " in entry:
         raise ValueError("entry must not contain consecutive spaces")
+    # The brief asks for one complete sentence, so require exactly
+    # one terminal punctuation mark and nothing after it.
+    if entry[-1] not in ".!?":
+        raise ValueError("entry must end with terminal punctuation (. ! or ?)")
+    interior = entry[:-1]
+    if any(mark in interior for mark in ".!?"):
+        raise ValueError("entry must be a single sentence")
+    if not interior or interior[-1] in ",;:":
+        raise ValueError("entry must have words before its final punctuation")
+    # Guard against an accidental stutter ("the the") creeping in
+    # during edits; punctuation is stripped before comparing.
+    words = [w.strip(",;:").lower() for w in entry.split()]
+    for prev, cur in zip(words, words[1:]):
+        if prev == cur:
+            raise ValueError(f"entry repeats the word {cur!r} back to back")
 
 
 def main() -> int:
@@ -37,8 +52,12 @@ def main() -> int:
     output_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
     os.makedirs(output_dir, exist_ok=True)
     output_path = os.path.join(output_dir, "entry.txt")
-    with open(output_path, "w", encoding="utf-8", newline="\n") as fh:
+    # Write atomically via a temp file in the same directory so a
+    # crashed run never leaves a truncated entry.txt behind.
+    tmp_path = output_path + ".tmp"
+    with open(tmp_path, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(ENTRY + "\n")
+    os.replace(tmp_path, output_path)
     return 0
 
 
